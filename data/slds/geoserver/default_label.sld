@@ -18,7 +18,7 @@
         <Rule>
           <Name>rule1</Name>
           <Title>Default label</Title>
-          <Abstract>A wrapped composed label</Abstract<TextSymbolizer>
+          <Abstract>A wrapped composed label</Abstract>
           <TextSymbolizer>
             <Label>
               <ogc:Function name="Concatenate">
