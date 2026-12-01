@@ -4,7 +4,9 @@ import {
   GeoStylerFunction,
   GeoStylerNumberFunction,
   isGeoStylerFunction,
-  isGeoStylerNumberFunction, Fcustom
+  isGeoStylerNumberFunction, Fcustom,
+  GraphicResizeType,
+  TextSymbolizer
 } from 'geostyler-style';
 import { SldVersion, ARITHMETIC_OPERATORS, type ArithmeticType } from '../SldStyleParser';
 
@@ -232,6 +234,111 @@ export function getParameterValue(elements: any[], parameter: string, sldVersion
  */
 export function getVendorOptionValue(elements: any[], name: string): any {
   return getTextValueInSldObject(elements, name, 'VendorOption');
+}
+
+/**
+ * Get all (GeoServer) VendorOptions of an element.
+ *
+ * The values are kept as text: fast-xml-parser turns `2 4` into text but `0.2` into a number.
+ *
+ * @param elements An array of objects as created by the fast-xml-parser.
+ * @returns The VendorOption values by name.
+ */
+export function getVendorOptions(elements: any[]): Record<string, string> {
+  const vendorOptions: Record<string, string> = {};
+  (getChildren(elements, 'VendorOption') ?? []).forEach(element => {
+    const name = getAttribute(element, 'name');
+    if (!isNil(name)) {
+      vendorOptions[name] = String(element.VendorOption?.[0]?.['#text'] ?? '');
+    }
+  });
+  return vendorOptions;
+}
+
+/**
+ * Convert the text value of a VendorOption to a number.
+ *
+ * @param value The text value.
+ * @returns The number or undefined if the value is not numeric.
+ */
+export function vendorOptionToNumber(value: string): number | undefined {
+  const numeric = Number(value);
+  return value.trim() !== '' && Number.isFinite(numeric) ? numeric : undefined;
+}
+
+/**
+ * Convert the text value of a VendorOption to a list of numbers separated by whitespace.
+ *
+ * @param value The text value.
+ * @returns The numbers or undefined if any part is not numeric.
+ */
+export function vendorOptionToNumbers(value: string): number[] | undefined {
+  const numbers = value.trim().split(/\s+/).map(vendorOptionToNumber);
+  return numbers.every(isNumber) ? numbers as number[] : undefined;
+}
+
+/**
+ * Convert the text value of a VendorOption to a boolean, the way GeoServer reads it.
+ *
+ * @param value The text value.
+ * @returns The boolean or undefined if the value is none of true, false, yes or no.
+ */
+export function vendorOptionToBoolean(value: string): boolean | undefined {
+  const text = value.trim().toLowerCase();
+  if (text === 'true' || text === 'yes') {
+    return true;
+  }
+  if (text === 'false' || text === 'no') {
+    return false;
+  }
+  return undefined;
+}
+
+/**
+ * Convert the text value of the graphic-resize VendorOption.
+ *
+ * @param value The text value.
+ * @returns The GraphicResizeType or undefined if the value is not one.
+ */
+export function vendorOptionToGraphicResize(value: string): GraphicResizeType | undefined {
+  const text = value.trim().toLowerCase();
+  return ['none', 'proportional', 'stretch'].includes(text) ? text as GraphicResizeType : undefined;
+}
+
+/**
+ * Convert the text value of the graphic-margin VendorOption, which has one to four values
+ * like the CSS margin, to the top, right, bottom and left margins.
+ *
+ * @param value The text value.
+ * @returns The four margins or undefined if the value is not one to four numbers.
+ */
+export function vendorOptionToMargin(value: string): TextSymbolizer['graphicMargin'] | undefined {
+  const numbers = vendorOptionToNumbers(value);
+  if (!numbers || numbers.length > 4) {
+    return undefined;
+  }
+  const [top, right = top, bottom = top, left = right] = numbers;
+  return [top, right, bottom, left];
+}
+
+/**
+ * Write the top, right, bottom and left margins as the shortest graphic-margin VendorOption.
+ *
+ * @param margin The four margins.
+ * @returns The text value or undefined if a margin is not a number.
+ */
+export function marginToVendorOption(margin: TextSymbolizer['graphicMargin']): string | undefined {
+  if (!margin?.every(isNumber)) {
+    return undefined;
+  }
+  const [top, right, bottom, left] = margin;
+  if (left !== right) {
+    return margin.join(' ');
+  }
+  if (bottom !== top) {
+    return `${top} ${right} ${bottom}`;
+  }
+  return top === right ? `${top}` : `${top} ${right}`;
 }
 
 /**
