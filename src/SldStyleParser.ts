@@ -927,7 +927,7 @@ export class SldStyleParser implements StyleParser<string> {
     }
 
     if (!isNil(dashArray)) {
-      const dashStringAsArray = dashArray.split(' ').map(numberExpression);
+      const dashStringAsArray = String(dashArray).split(' ').map(numberExpression);
       lineSymbolizer.dasharray = dashStringAsArray;
     }
     if (!isNil(dashOffset)) {
@@ -1243,7 +1243,7 @@ export class SldStyleParser implements StyleParser<string> {
       fillSymbolizer.outlineOpacity = numberExpression(outlineOpacity);
     }
     if (!isNil(outlineDashArray)) {
-      fillSymbolizer.outlineDasharray = outlineDashArray.split(' ').map(numberExpression);
+      fillSymbolizer.outlineDasharray = String(outlineDashArray).split(' ').map(numberExpression);
     }
     if (!isNil(outlineCap)) {
       fillSymbolizer.outlineCap = outlineCap;
@@ -1448,7 +1448,7 @@ export class SldStyleParser implements StyleParser<string> {
     }
     const strokeDasharray = getParameterValue(strokeEl, 'stroke-dasharray', this.readingSldVersion);
     if (!isNil(strokeDasharray)) {
-      const dashStringAsArray = strokeDasharray.split(' ').map(numberExpression);
+      const dashStringAsArray = String(strokeDasharray).split(' ').map(numberExpression);
       markSymbolizer.strokeDasharray = dashStringAsArray;
     }
 
