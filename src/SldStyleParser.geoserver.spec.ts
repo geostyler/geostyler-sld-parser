@@ -28,6 +28,8 @@ import simple_streams from '../data/styles/geoserver/simple_streams';
 import simpleRoads from '../data/styles/geoserver/simpleRoads';
 import tiger_roads from '../data/styles/geoserver/tiger_roads';
 import pattern_polygon from '../data/styles/geoserver/pattern_polygon';
+import road_labels from '../data/styles/geoserver/road_labels';
+import { Style, TextSymbolizer } from 'geostyler-style';
 
 it('SldStyleParser is defined', () => {
   expect(SldStyleParser).toBeDefined();
@@ -579,4 +581,231 @@ describe('SldStyleParser implements StyleParser', () => {
     });
   });
 
+});
+
+/**
+ * The VendorOptions of a SLD as sorted `name=value` strings.
+ */
+const vendorOptionsOf = (sld: string): string[] =>
+  [...sld.matchAll(/<(?:se:)?VendorOption name="([^"]+)">([^<]*)<\/(?:se:)?VendorOption>/g)]
+    .map(([, name, value]) => `${name}=${value}`)
+    .sort();
+
+/**
+ * The Graphic (WellKnownName or image) and the Priority of every TextSymbolizer of a SLD.
+ */
+const labelExtensionsOf = (sld: string): string[] => {
+  const compact = sld.replace(/>\s+</g, '><').replace(/<(\/?)se:/g, '<$1');
+  return [...compact.matchAll(/<TextSymbolizer[^>]*>(.*?)<\/TextSymbolizer>/gs)].map(([, body]) => {
+    const graphic = body.match(/<Graphic>.*?(?:<WellKnownName>([^<]*)<|xlink:href="([^"]*)")/s);
+    const priority = body.match(/<Priority>(.*?)<\/Priority>/s)?.[1]
+      .replace(/<ogc:Literal>([^<]*)<\/ogc:Literal>/g, '$1');
+    return `graphic=${graphic?.[1] ?? graphic?.[2] ?? ''};priority=${priority ?? ''}`;
+  });
+};
+
+const textSymbolizersOf = (style: Style): TextSymbolizer[] =>
+  style.rules
+    .flatMap(rule => rule.symbolizers)
+    .filter((symbolizer): symbolizer is TextSymbolizer => symbolizer.kind === 'Text');
+
+describe('GeoServer TextSymbolizer extensions', () => {
+  const roadLabelsSld = fs.readFileSync('./data/slds/geoserver/road_labels.sld', 'utf8');
+
+  it('reads the Graphic, the Priority and every VendorOption', async () => {
+    const parser = new SldStyleParser({ sldEnvironment: sldEnvGeoServer });
+    const { output: geoStylerStyle, errors } = await parser.readStyle(roadLabelsSld);
+    expect(errors).toBeUndefined();
+    expect(geoStylerStyle).toEqual(road_labels);
+  });
+
+  it.each(['1.0.0', '1.1.0'] as const)('writes them back without loss in SLD %s', async (sldVersion) => {
+    const parser = new SldStyleParser({ sldEnvironment: sldEnvGeoServer, sldVersion });
+    const { output: sldString, errors } = await parser.writeStyle(road_labels);
+    expect(errors).toBeUndefined();
+
+    const ns = sldVersion === '1.1.0' ? 'se:' : '';
+    expect(sldString).toContain(
+      `<${ns}Graphic><${ns}Mark><${ns}WellKnownName>square</${ns}WellKnownName>`
+    );
+    expect(sldString).toContain(`<${ns}Size>16</${ns}Size></${ns}Graphic>`);
+    expect(sldString).toContain(`<${ns}Priority>2000</${ns}Priority>`);
+    expect(sldString).toContain(`<${ns}Priority><ogc:PropertyName>traffic</ogc:PropertyName></${ns}Priority>`);
+    expect(vendorOptionsOf(sldString!)).toEqual(vendorOptionsOf(roadLabelsSld));
+
+    const { output: readStyle } = await parser.readStyle(sldString!);
+    expect(readStyle).toEqual(road_labels);
+  });
+
+  it.each([
+    ['road_labels', '1.0.0'],
+    ['landmark_labels', '1.0.0'],
+    ['poi_labels', '1.1.0']
+  ] as const)('keeps every VendorOption, Graphic and Priority of %s.sld (SLD %s)', async (fileName, sldVersion) => {
+    const parser = new SldStyleParser({ sldEnvironment: sldEnvGeoServer, sldVersion });
+    const sld = fs.readFileSync(`./data/slds/geoserver/${fileName}.sld`, 'utf8');
+    expect(vendorOptionsOf(sld)).not.toHaveLength(0);
+    expect(labelExtensionsOf(sld).some(extensions => !extensions.endsWith('priority='))).toBe(true);
+    const { output: geoStylerStyle, errors } = await parser.readStyle(sld);
+    expect(errors).toBeUndefined();
+
+    const { output: sldString } = await parser.writeStyle(geoStylerStyle!);
+    expect(vendorOptionsOf(sldString!)).toEqual(vendorOptionsOf(sld));
+    expect(labelExtensionsOf(sldString!)).toEqual(labelExtensionsOf(sld));
+
+    const { output: readStyle } = await parser.readStyle(sldString!);
+    expect(readStyle).toEqual(geoStylerStyle);
+  });
+
+  it('maps the label VendorOptions with a geostyler-style property and keeps the others', async () => {
+    const parser = new SldStyleParser({ sldEnvironment: sldEnvGeoServer });
+    const sld = fs.readFileSync('./data/slds/geoserver/landmark_labels.sld', 'utf8');
+    const { output: geoStylerStyle } = await parser.readStyle(sld);
+    const [label] = textSymbolizersOf(geoStylerStyle!);
+    expect(label.wrap).toEqual(120);
+    expect(label.allowOverlap).toBe(false);
+    expect(label.priority).toEqual({ name: 'property', args: ['rank'] });
+    expect(label.vendorOptions).toEqual({
+      spaceAround: '5',
+      maxDisplacement: '50',
+      goodnessOfFit: '0.4',
+      partials: 'false'
+    });
+  });
+
+  it('keeps the Graphic, the Priority and the VendorOptions of a SE 1.1 TextSymbolizer', async () => {
+    const parser = new SldStyleParser({ sldEnvironment: sldEnvGeoServer });
+    const sld = fs.readFileSync('./data/slds/geoserver/poi_labels.sld', 'utf8');
+    const { output: geoStylerStyle, errors } = await parser.readStyle(sld);
+    expect(errors).toBeUndefined();
+    const [label] = textSymbolizersOf(geoStylerStyle!);
+    expect(label.wrap).toEqual(100);
+    expect(label.priority).toEqual(500);
+    expect(label.graphic).toMatchObject({ kind: 'Mark', wellKnownName: 'square', radius: 7 });
+    expect(label.vendorOptions).toEqual({
+      maxDisplacement: '20',
+      'graphic-resize': 'stretch',
+      'graphic-margin': '2'
+    });
+    expect(geoStylerStyle!.rules[0].symbolizers[0]).toMatchObject({ kind: 'Fill', outlineDasharray: [0] });
+  });
+
+  it('keeps the VendorOptions of point, line and polygon symbolizers', async () => {
+    const parser = new SldStyleParser({ sldEnvironment: sldEnvGeoServer });
+    const sld = `<?xml version="1.0" encoding="UTF-8"?>
+      <StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld">
+        <NamedLayer><Name>obstacles</Name><UserStyle><Name>obstacles</Name><FeatureTypeStyle><Rule>
+          <PointSymbolizer>
+            <Graphic><Mark><WellKnownName>circle</WellKnownName></Mark><Size>8</Size></Graphic>
+            <VendorOption name="labelObstacle">true</VendorOption>
+          </PointSymbolizer>
+          <LineSymbolizer>
+            <Stroke><CssParameter name="stroke">#000000</CssParameter></Stroke>
+            <VendorOption name="labelObstacle">true</VendorOption>
+          </LineSymbolizer>
+          <PolygonSymbolizer>
+            <Fill><GraphicFill>
+              <Graphic><Mark><WellKnownName>circle</WellKnownName></Mark></Graphic>
+            </GraphicFill></Fill>
+            <VendorOption name="graphic-margin">2</VendorOption>
+            <VendorOption name="random">grid</VendorOption>
+          </PolygonSymbolizer>
+        </Rule></FeatureTypeStyle></UserStyle></NamedLayer>
+      </StyledLayerDescriptor>`;
+    const { output: geoStylerStyle, errors } = await parser.readStyle(sld);
+    expect(errors).toBeUndefined();
+    const [point, line, fill] = geoStylerStyle!.rules[0].symbolizers;
+    expect(point).toMatchObject({ kind: 'Mark', vendorOptions: { labelObstacle: 'true' } });
+    expect(line).toMatchObject({ kind: 'Line', vendorOptions: { labelObstacle: 'true' } });
+    expect(fill).toMatchObject({ kind: 'Fill', graphicFillPadding: [2], vendorOptions: { random: 'grid' } });
+
+    const { output: sldString } = await parser.writeStyle(geoStylerStyle!);
+    expect(vendorOptionsOf(sldString!)).toEqual(vendorOptionsOf(sld));
+    const { output: readStyle } = await parser.readStyle(sldString!);
+    expect(readStyle).toEqual(geoStylerStyle);
+  });
+
+  it('reads and writes an ExternalGraphic shield and a calculated Priority', async () => {
+    const parser = new SldStyleParser({ sldEnvironment: sldEnvGeoServer });
+    const sld = `<?xml version="1.0" encoding="UTF-8"?>
+      <StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld"
+        xmlns:ogc="http://www.opengis.net/ogc" xmlns:xlink="http://www.w3.org/1999/xlink">
+        <NamedLayer><Name>shield</Name><UserStyle><Name>shield</Name><FeatureTypeStyle><Rule>
+          <TextSymbolizer>
+            <Label><ogc:PropertyName>ref</ogc:PropertyName></Label>
+            <Graphic>
+              <ExternalGraphic>
+                <OnlineResource xlink:type="simple" xlink:href="http://example.com/shield.png"/>
+                <Format>image/png</Format>
+              </ExternalGraphic>
+              <Size>20</Size>
+            </Graphic>
+            <Priority>
+              <ogc:Mul>
+                <ogc:Function name="strLength"><ogc:PropertyName>ref</ogc:PropertyName></ogc:Function>
+                <ogc:Literal>10</ogc:Literal>
+              </ogc:Mul>
+            </Priority>
+          </TextSymbolizer>
+        </Rule></FeatureTypeStyle></UserStyle></NamedLayer>
+      </StyledLayerDescriptor>`;
+    const { output: geoStylerStyle, errors } = await parser.readStyle(sld);
+    expect(errors).toBeUndefined();
+    const [label] = textSymbolizersOf(geoStylerStyle!);
+    expect(label.graphic).toMatchObject({ kind: 'Icon', image: 'http://example.com/shield.png', size: 20 });
+    expect(label.priority).toEqual({
+      name: 'mul',
+      args: [{ name: 'strLength', args: [{ name: 'property', args: ['ref'] }] }, 10]
+    });
+
+    const { output: sldString } = await parser.writeStyle(geoStylerStyle!);
+    const { output: readStyle } = await parser.readStyle(sldString!);
+    expect(readStyle).toEqual(geoStylerStyle);
+  });
+
+  it('writes an option once, from the geostyler-style property, when vendorOptions has it too', async () => {
+    const parser = new SldStyleParser({ sldEnvironment: sldEnvGeoServer });
+    const { output: sldString } = await parser.writeStyle({
+      name: 'wrap',
+      rules: [{
+        name: 'wrap',
+        symbolizers: [{
+          kind: 'Text',
+          label: '{{name}}',
+          wrap: 100,
+          vendorOptions: { autoWrap: '50', group: 'yes' }
+        }]
+      }]
+    });
+    expect(vendorOptionsOf(sldString!)).toEqual(['autoWrap=100', 'group=yes']);
+  });
+
+  it('writes the uom of a TextSymbolizer with VendorOptions as an attribute', async () => {
+    const parser = new SldStyleParser({ sldEnvironment: sldEnvGeoServer, sldVersion: '1.1.0' });
+    const { output: sldString } = await parser.writeStyle({
+      name: 'uom',
+      rules: [{
+        name: 'uom',
+        symbolizers: [{ kind: 'Text', label: '{{name}}', size: 12, sizeUnit: 'm', wrap: 100 }]
+      }]
+    });
+    expect(sldString).toContain('<se:TextSymbolizer uom="http://www.opengeospatial.org/se/units/metre">');
+    expect(sldString).not.toContain('<uom>');
+  });
+
+  it('neither reads nor writes them without the GeoServer environment', async () => {
+    const parser = new SldStyleParser();
+    const { output: geoStylerStyle } = await parser.readStyle(roadLabelsSld);
+    textSymbolizersOf(geoStylerStyle!).forEach(label => {
+      expect(label.graphic).toBeUndefined();
+      expect(label.priority).toBeUndefined();
+      expect(label.allowOverlap).toBeUndefined();
+      expect(label.vendorOptions).toBeUndefined();
+    });
+
+    const { output: sldString } = await parser.writeStyle(road_labels);
+    expect(sldString).not.toContain('VendorOption');
+    expect(sldString).not.toContain('Priority');
+    expect(sldString).not.toContain('Graphic');
+  });
 });
