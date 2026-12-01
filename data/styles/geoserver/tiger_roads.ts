@@ -61,7 +61,10 @@ const style: Style = {
           fontStyle: 'normal',
           fontWeight: 'bold',
           size: 14,
-          placement: 'line'
+          placement: 'line',
+          vendorOptions: {
+            group: 'true'
+          }
         }
       ]
     }

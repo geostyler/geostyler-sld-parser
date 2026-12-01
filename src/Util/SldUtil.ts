@@ -235,6 +235,76 @@ export function getVendorOptionValue(elements: any[], name: string): any {
 }
 
 /**
+ * Get all (GeoServer) VendorOptions of an element.
+ *
+ * The values are kept as text, so they can be written back unchanged.
+ *
+ * @param elements An array of objects as created by the fast-xml-parser.
+ * @returns The VendorOption values by name.
+ */
+export function getVendorOptions(elements: any[]): Record<string, string> {
+  const vendorOptions: Record<string, string> = {};
+  (getChildren(elements, 'VendorOption') ?? []).forEach(element => {
+    const name = getAttribute(element, 'name');
+    if (!isNil(name)) {
+      vendorOptions[name] = String(element.VendorOption?.[0]?.['#text'] ?? '');
+    }
+  });
+  return vendorOptions;
+}
+
+/**
+ * Take a VendorOption out of the given VendorOptions, if its value can be converted.
+ * A value that cannot be converted (e.g. a `${...}` expression) stays where it is.
+ *
+ * @param vendorOptions The VendorOption values by name.
+ * @param name The name of the VendorOption.
+ * @param convert Converts the text value, returns undefined if that is not possible.
+ * @returns The converted value or undefined.
+ */
+export function takeVendorOption<T>(
+  vendorOptions: Record<string, string>,
+  name: string,
+  convert: (value: string) => T | undefined
+): T | undefined {
+  if (isNil(vendorOptions[name])) {
+    return undefined;
+  }
+  const value = convert(vendorOptions[name]);
+  if (value !== undefined) {
+    delete vendorOptions[name];
+  }
+  return value;
+}
+
+/**
+ * Convert the text value of a VendorOption to a number.
+ *
+ * @param value The text value.
+ * @returns The number or undefined if the value is not numeric.
+ */
+export function vendorOptionToNumber(value: string): number | undefined {
+  const numeric = Number(value);
+  return value.trim() !== '' && Number.isFinite(numeric) ? numeric : undefined;
+}
+
+/**
+ * Convert the text value of a VendorOption to a boolean.
+ *
+ * @param value The text value.
+ * @returns The boolean or undefined if the value is neither 'true' nor 'false'.
+ */
+export function vendorOptionToBoolean(value: string): boolean | undefined {
+  if (value === 'true') {
+    return true;
+  }
+  if (value === 'false') {
+    return false;
+  }
+  return undefined;
+}
+
+/**
  * Get the attribute value of an object.
  *
  * @param obj The object to check.
