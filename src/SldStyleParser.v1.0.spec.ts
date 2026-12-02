@@ -502,6 +502,31 @@ describe('SldStyleParser implements StyleParser (writing)', () => {
       expect(styleParser.writeStyle).toBeDefined();
     });
 
+    it('writes a comparison with a function as a comparison operator, which GeoServer reads as a filter', async () => {
+      const { output: sldString } = await styleParser.writeStyle(function_filter);
+      expect(sldString).toContain('<ogc:PropertyIsEqualTo><ogc:Function name="between">');
+      expect(sldString).not.toContain('name="equalTo"');
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(function_filter);
+    });
+
+    it('writes the property of a comparison with a function on the other side as a PropertyName', async () => {
+      const style: Style = {
+        name: 'Function on the right side',
+        rules: [{
+          name: 'Upper case code',
+          filter: ['==', 'code', { name: 'strToUpperCase', args: [{ name: 'property', args: ['code'] }] }],
+          symbolizers: [{ kind: 'Mark', wellKnownName: 'circle', color: '#FF0000', radius: 6 }]
+        }]
+      };
+      const { output: sldString } = await styleParser.writeStyle(style);
+      expect(sldString).toContain(
+        '<ogc:PropertyIsEqualTo><ogc:PropertyName>code</ogc:PropertyName><ogc:Function name="strToUpperCase">'
+      );
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(style);
+    });
+
     it('can write a SLD PointSymbolizer', async () => {
       const {
         output: sldString,
