@@ -1846,7 +1846,6 @@ export class SldStyleParser implements StyleParser<string> {
    * comparison operator (readable with fast-xml-parser)
    */
   getSldComparisonFilterFromComparisonFilter(comparisonFilter: ComparisonFilter): any[] {
-    const sldComparisonFilter: any = [];
     const operator = comparisonFilter[0];
     const key = comparisonFilter[1];
     const value = comparisonFilter[2];
@@ -1856,110 +1855,50 @@ export class SldStyleParser implements StyleParser<string> {
       ? sldOperators[1] : sldOperators[0];
 
     const sldOperatorElement = `ogc:${sldOperator}`;
-    const functionElement = 'ogc:Function';
-    const propertyKeyElement = 'ogc:PropertyName';
-    const literalElement = 'ogc:Literal';
 
-    if (isGeoStylerFunction(key) || isGeoStylerFunction(value)) {
-      const tempOperator = sldOperator.replace('PropertyIs', '');
-      const sldFunctionOperator = tempOperator.charAt(0).toLowerCase() + tempOperator.slice(1);
-      const keyResult = isGeoStylerFunction(key) ? geoStylerFunctionToSldFunction(key) : key;
-      const valueResult = isGeoStylerFunction(value) ? geoStylerFunctionToSldFunction(value) : value;
-
-      const functionChildren: any = [];
-
-      if (isGeoStylerFunction(key)) {
-        functionChildren.unshift(Array.isArray(keyResult) ? keyResult?.[0] : keyResult);
-      } else {
-        functionChildren.unshift({
-          [literalElement]: [{
-            '#text': keyResult
-          }]
-        });
+    // A function on either side is written as an expression inside the comparison operator.
+    // GeoServer does not read an ogc:Function in place of a filter: written as equalTo,
+    // lessThan etc. the condition is ignored and every feature matches.
+    const asExpression = (operand: any, plain: (text: any) => any) => {
+      if (!isGeoStylerFunction(operand)) {
+        return plain(operand);
       }
+      const sldFunction = geoStylerFunctionToSldFunction(operand);
+      return Array.isArray(sldFunction) ? sldFunction[0] : sldFunction;
+    };
+    const propertyName = (text: any) => ({ 'ogc:PropertyName': [{ '#text': text }] });
+    const literal = (text: any) => ({ 'ogc:Literal': [{ '#text': text }] });
 
-      if (isGeoStylerFunction(value)) {
-        functionChildren.push(Array.isArray(valueResult) ? valueResult?.[0] : valueResult);
-      } else {
-        functionChildren.push({
-          [literalElement]: [{
-            '#text': valueResult
-          }]
-        });
-      }
-
-      return [{
-        [functionElement]: functionChildren,
-        ':@': {
-          '@_name': sldFunctionOperator
-        }
-      }];
-    }
+    const keyExpression = asExpression(key, propertyName);
 
     if (sldOperator === 'PropertyIsNull') {
       // empty, selfclosing Literals are not valid in a propertyIsNull filter
-      sldComparisonFilter.push({
-        [sldOperatorElement]: [{
-          [propertyKeyElement]: [{
-            '#text': key
-          }]
-        }]
-      });
-    } else if (sldOperator === 'PropertyIsLike') {
-      sldComparisonFilter.push({
-        [sldOperatorElement]: [{
-          [propertyKeyElement]: [{
-            '#text': key
-          }]
-        }, {
-          [literalElement]: [{
-            '#text': value
-          }]
-        }],
+      return [{ [sldOperatorElement]: [keyExpression] }];
+    }
+
+    if (sldOperator === 'PropertyIsLike') {
+      return [{
+        [sldOperatorElement]: [keyExpression, asExpression(value, literal)],
         [':@']: {
           '@_wildCard': '*',
           '@_singleChar': '.',
           '@_escape': '!',
         }
-      });
-    } else if (sldOperator === 'PropertyIsBetween') {
-      // Currently we only support Literals as values.
-      const betweenFilter = comparisonFilter as RangeFilter;
-      sldComparisonFilter.push({
-        [sldOperatorElement]: [{
-          [propertyKeyElement]: [{
-            '#text': key
-          }]
-        }, {
-          'ogc:LowerBoundary': [{
-            [literalElement]: [{
-              '#text': betweenFilter[2]
-            }]
-          }]
-        }, {
-          'ogc:UpperBoundary': [{
-            [literalElement]: [{
-              '#text': betweenFilter[3]
-            }]
-          }]
-        }]
-      });
-    } else {
-      sldComparisonFilter.push({
-        [sldOperatorElement]: [{
-          [propertyKeyElement]: [{
-            '#text': key
-          }]
-        }, {
-          [literalElement]: [{
-            '#text': value
-          }]
-        }]
-      });
+      }];
     }
 
+    if (sldOperator === 'PropertyIsBetween') {
+      const betweenFilter = comparisonFilter as RangeFilter;
+      return [{
+        [sldOperatorElement]: [
+          keyExpression,
+          { 'ogc:LowerBoundary': [asExpression(betweenFilter[2], literal)] },
+          { 'ogc:UpperBoundary': [asExpression(betweenFilter[3], literal)] }
+        ]
+      }];
+    }
 
-    return sldComparisonFilter;
+    return [{ [sldOperatorElement]: [keyExpression, asExpression(value, literal)] }];
   }
 
   /**
