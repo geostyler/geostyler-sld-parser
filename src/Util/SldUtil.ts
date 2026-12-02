@@ -224,6 +224,23 @@ export function getParameterValue(elements: any[], parameter: string, sldVersion
 }
 
 /**
+ * Get the values of every Css-/SvgParameter with the given name, in document order, as in the
+ * font-family list of a Font, where the next one is used when the first is not installed.
+ *
+ * @param elements An array of objects as created by the fast-xml-parser.
+ * @param parameter The parameter name to get.
+ * @param sldVersion The sldVersion to distinguish if CssParameter or SvgParameter is used.
+ * @returns The values of the searched parameter.
+ */
+export function getParameterValues(elements: any[], parameter: string, sldVersion: SldVersion): any[] {
+  const paramKey = sldVersion === '1.0.0' ? 'CssParameter' : 'SvgParameter';
+  return (elements ?? [])
+    .filter(obj => Object.keys(obj).includes(paramKey) && obj?.[':@']?.['@_name'] === parameter)
+    .map(element => getTextValueInSldObject([element], parameter, paramKey))
+    .filter(value => !isNil(value));
+}
+
+/**
  * Get the value of a (GeoServer) VendorOption.
  *
  * @param elements An array of objects as created by the fast-xml-parser.

@@ -52,6 +52,7 @@ import {
   getAttribute, getBase64Object,
   getChildren,
   getParameterValue,
+  getParameterValues,
   getVendorOptionValue,
   isNil,
   isNumber,
@@ -980,7 +981,7 @@ export class SldStyleParser implements StyleParser<string> {
     const color = getParameterValue(fillEl, 'fill', this.readingSldVersion);
     const opacity = getParameterValue(fillEl, 'fill-opacity', this.readingSldVersion);
 
-    const fontFamily = getParameterValue(fontEl, 'font-family', this.readingSldVersion);
+    const fontFamilies = getParameterValues(fontEl, 'font-family', this.readingSldVersion);
     const fontStyle = getParameterValue(fontEl, 'font-style', this.readingSldVersion);
     const fontSize = getParameterValue(fontEl, 'font-size', this.readingSldVersion);
     const fontWeight = getParameterValue(fontEl, 'font-weight', this.readingSldVersion);
@@ -1046,8 +1047,8 @@ export class SldStyleParser implements StyleParser<string> {
         }
       }
     }
-    if (!isNil(fontFamily)) {
-      textSymbolizer.font = [fontFamily];
+    if (fontFamilies.length > 0) {
+      textSymbolizer.font = fontFamilies;
     }
     if (!isNil(fontStyle)) {
       textSymbolizer.fontStyle = fontStyle.toLowerCase() as 'normal' | 'italic' | 'oblique' | undefined;
@@ -2640,28 +2641,19 @@ export class SldStyleParser implements StyleParser<string> {
 
     const fontCssParameters: any[] = Object.keys(textSymbolizer)
       .filter((property: any) => property !== 'kind' && fontPropertyMap[property as keyof typeof fontPropertyMap])
-      .map((property: any) => {
-        if (isGeoStylerFunction(textSymbolizer[property as keyof typeof fontPropertyMap])) {
-          const children = geoStylerFunctionToSldFunction(textSymbolizer[
-            property as keyof typeof textSymbolizer] as GeoStylerFunction);
-          return {
-            [CssParameter]: children,
-            ':@': {
-              '@_name': fontPropertyMap[property as keyof typeof fontPropertyMap]
-            }
-          };
-        } else {
-          return {
-            [CssParameter]: [{
-              '#text': property === 'font'
-                ? (textSymbolizer[property as keyof typeof textSymbolizer] as any[])?.[0]
-                : textSymbolizer[property as keyof typeof textSymbolizer],
-            }],
-            ':@': {
-              '@_name': fontPropertyMap[property as keyof typeof fontPropertyMap]
-            }
-          };
-        }
+      .flatMap((property: any) => {
+        const value = textSymbolizer[property as keyof typeof textSymbolizer];
+        // Every font-family is written, in order: GeoServer falls back to the next one when a
+        // font is not installed.
+        const values = property === 'font' && Array.isArray(value) ? value : [value];
+        return values.map((item: any) => ({
+          [CssParameter]: isGeoStylerFunction(item)
+            ? geoStylerFunctionToSldFunction(item as GeoStylerFunction)
+            : [{ '#text': item }],
+          ':@': {
+            '@_name': fontPropertyMap[property as keyof typeof fontPropertyMap]
+          }
+        }));
       });
 
     if (fontCssParameters.length > 0) {

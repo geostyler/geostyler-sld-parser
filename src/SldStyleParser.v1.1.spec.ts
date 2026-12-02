@@ -23,6 +23,7 @@ import polygon_graphicFill from '../data/styles/polygon_graphicFill';
 import polygon_graphicFill_externalGraphic from '../data/styles/polygon_graphicFill_externalGraphic';
 import point_styledlabel from '../data/styles/point_styledlabel';
 import point_simpleLabel from '../data/styles/point_simpleLabel';
+import text_font_fallback from '../data/styles/text_font_fallback';
 import point_simpleLabel2 from '../data/styles/point_simpleLabel2';
 import point_simplepoint_filter from '../data/styles/point_simplepoint_filter';
 import point_simplepoint_displacement from '../data/styles/point_simplepoint_displacement';
@@ -260,6 +261,11 @@ describe('SldStyleParser with Symbology Encoding implements StyleParser (reading
       expect(geoStylerStyle).toBeDefined();
       expect(geoStylerStyle).toEqual(point_styledlabel);
     });
+    it('can read a SLD TextSymbolizer with fallback fonts', async () => {
+      const sld = fs.readFileSync('./data/slds/1.1/text_font_fallback.sld', 'utf8');
+      const { output: geoStylerStyle } = await styleParser.readStyle(sld);
+      expect(geoStylerStyle).toEqual(text_font_fallback);
+    });
     it('can read a SLD 1.1 TextSymbolizer with a static label', async () => {
       const sld = fs.readFileSync('./data/slds/1.1/point_simpleLabel.sld', 'utf8');
       const { output: geoStylerStyle } = await styleParser.readStyle(sld);
@@ -478,6 +484,14 @@ describe('SldStyleParser with Symbology Encoding implements StyleParser (writing
   describe('#writeStyle', () => {
     it('is defined', () => {
       expect(styleParser.writeStyle).toBeDefined();
+    });
+
+    it('writes every font-family of a TextSymbolizer, in order', async () => {
+      const { output: sldString } = await styleParser.writeStyle(text_font_fallback);
+      const families = [...sldString!.matchAll(/name="font-family">([^<]*)</g)].map(match => match[1]);
+      expect(families).toEqual(['Noto Sans', 'DejaVu Sans', 'SansSerif']);
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(text_font_fallback);
     });
 
     it('can write a SLD 1.1 PointSymbolizer', async () => {
