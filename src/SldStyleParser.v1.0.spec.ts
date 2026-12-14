@@ -165,6 +165,27 @@ describe('SldStyleParser implements StyleParser (reading)', () => {
       expect(geoStylerStyle).toBeDefined();
       expect(geoStylerStyle).toEqual(line_simpleline);
     });
+    it('can read a stroke-dasharray with a single value', async () => {
+      const sld = `<?xml version="1.0" encoding="UTF-8"?>
+        <StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld">
+          <NamedLayer><Name>dasharray</Name><UserStyle><Name>dasharray</Name><FeatureTypeStyle><Rule>
+            <LineSymbolizer><Stroke><CssParameter name="stroke-dasharray">5</CssParameter></Stroke></LineSymbolizer>
+            <PolygonSymbolizer>
+              <Stroke><CssParameter name="stroke-dasharray">0</CssParameter></Stroke>
+            </PolygonSymbolizer>
+            <PointSymbolizer><Graphic><Mark>
+              <WellKnownName>circle</WellKnownName>
+              <Stroke><CssParameter name="stroke-dasharray">2</CssParameter></Stroke>
+            </Mark></Graphic></PointSymbolizer>
+          </Rule></FeatureTypeStyle></UserStyle></NamedLayer>
+        </StyledLayerDescriptor>`;
+      const { output: geoStylerStyle, errors } = await styleParser.readStyle(sld);
+      expect(errors).toBeUndefined();
+      const [line, fill, mark] = geoStylerStyle!.rules[0].symbolizers;
+      expect(line).toEqual({ kind: 'Line', dasharray: [5] });
+      expect(fill).toEqual({ kind: 'Fill', outlineDasharray: [0] });
+      expect(mark).toMatchObject({ kind: 'Mark', strokeDasharray: [2] });
+    });
     it('can read a SLD with an ElseFilter', async () => {
       const sld = fs.readFileSync('./data/slds/1.0/else_filter.sld', 'utf8');
       const { output: geoStylerStyle } = await styleParser.readStyle(sld);

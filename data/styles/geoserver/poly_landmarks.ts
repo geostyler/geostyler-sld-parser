@@ -156,7 +156,8 @@ const style: Style = {
           fontWeight: 'bold',
           size: 14,
           placement: 'point',
-          wrap: 100
+          wrap: 100,
+          group: true
         }
       ]
     }
