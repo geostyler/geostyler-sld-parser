@@ -13,6 +13,7 @@ import {
   Filter,
   FunctionCall,
   GeoStylerFunction,
+  GeoStylerNumberFunction,
   GeoStylerStringFunction,
   IconSymbolizer,
   isCombinationFilter,
@@ -690,12 +691,15 @@ export class SldStyleParser implements StyleParser<string> {
     // since it is also a comparisonOperator. But it
     // needs to be treated differently.
     if (sldOperatorName === 'PropertyIsBetween') {
-      // TODO: PropertyIsBetween spec allows more than just a PropertyName as its first argument.
-      const propertyName = get(sldFilter, 'PropertyIsBetween.PropertyName.#text');
-      const lower = Number(get(sldFilter, 'PropertyIsBetween.LowerBoundary.Literal.#text'));
-      const upper = Number(get(sldFilter, 'PropertyIsBetween.UpperBoundary.Literal.#text'));
+      const expression = get(sldFilter, 'PropertyIsBetween.PropertyName.#text')
+        ?? get(sldFilter, 'PropertyIsBetween.#text');
+      const boundary = (value: any): Expression<number> => isGeoStylerFunction(value)
+        ? value as GeoStylerNumberFunction
+        : Number(value);
+      const lower = boundary(get(sldFilter, 'PropertyIsBetween.LowerBoundary.#text'));
+      const upper = boundary(get(sldFilter, 'PropertyIsBetween.UpperBoundary.#text'));
 
-      filter = ['<=x<=', propertyName, lower, upper];
+      filter = ['<=x<=', expression, lower, upper];
     } else if (Object.keys(COMPARISON_MAP).includes(sldOperatorName)) {
 
       filter = this.getFilterFromComparisonOperator(sldOperatorName, sldFilter);

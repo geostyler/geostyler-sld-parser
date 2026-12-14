@@ -510,6 +510,38 @@ describe('SldStyleParser implements StyleParser (writing)', () => {
       expect(readStyle).toEqual(function_filter);
     });
 
+    it('reads back a PropertyIsBetween with functions as its expression and boundaries', async () => {
+      const style: Style = {
+        name: 'Between with functions',
+        rules: [{
+          name: 'Codes in range',
+          filter: [
+            '<=x<=',
+            { name: 'strTrim', args: [{ name: 'property', args: ['code'] }] },
+            { name: 'property', args: ['min_code'] },
+            100
+          ],
+          symbolizers: [{ kind: 'Mark', wellKnownName: 'circle', color: '#FF0000', radius: 6 }]
+        }]
+      };
+      const { output: sldString } = await styleParser.writeStyle(style);
+      expect(sldString).toContain('<ogc:PropertyIsBetween><ogc:Function name="strTrim">');
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(style);
+
+      const upperFunction = '<ogc:UpperBoundary><ogc:Function name="abs">'
+        + '<ogc:PropertyName>max_code</ogc:PropertyName></ogc:Function></ogc:UpperBoundary>';
+      const { output: upperRead } = await styleParser.readStyle(
+        sldString!.replace('<ogc:UpperBoundary><ogc:Literal>100</ogc:Literal></ogc:UpperBoundary>', upperFunction)
+      );
+      expect(upperRead!.rules[0].filter).toEqual([
+        '<=x<=',
+        { name: 'strTrim', args: [{ name: 'property', args: ['code'] }] },
+        { name: 'property', args: ['min_code'] },
+        { name: 'abs', args: [{ name: 'property', args: ['max_code'] }] }
+      ]);
+    });
+
     it('writes the property of a comparison with a function on the other side as a PropertyName', async () => {
       const style: Style = {
         name: 'Function on the right side',
