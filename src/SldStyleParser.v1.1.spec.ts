@@ -666,6 +666,63 @@ describe('SldStyleParser with Symbology Encoding implements StyleParser (writing
       const { output: readStyle } = await styleParser.readStyle(sldString!);
       expect(readStyle).toEqual(line_groundUnitWidth);
     });
+    it('can write a SLD 1.1 IconSymbolizer with Unit-Of-Measure in Ground-Units', async () => {
+      const style: Style = {
+        name: 'icon',
+        rules: [{
+          name: 'icon',
+          symbolizers: [{
+            kind: 'Icon',
+            image: 'http://geoserver.org/icon.png',
+            size: 10,
+            sizeUnit: 'm'
+          }]
+        }]
+      };
+      const { output: sldString } = await styleParser.writeStyle(style);
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(style);
+    });
+    it('can write symbolizers without any SLD property in SLD 1.1', async () => {
+      const style: Style = {
+        name: 'empty symbolizers',
+        rules: [{
+          name: 'fill',
+          symbolizers: [{ kind: 'Fill' }]
+        }, {
+          name: 'raster',
+          symbolizers: [{ kind: 'Raster' }]
+        }]
+      };
+      const { output: sldString, errors } = await styleParser.writeStyle(style);
+      expect(errors).toBeUndefined();
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(style);
+    });
+    it('does not write the units of a GraphicStroke or GraphicFill as an element in SLD 1.1', async () => {
+      const { output: sldString, errors } = await styleParser.writeStyle({
+        name: 'nested units',
+        rules: [{
+          name: 'line',
+          symbolizers: [{
+            kind: 'Line',
+            widthUnit: 'm',
+            graphicStroke: { kind: 'Mark', wellKnownName: 'circle', radius: 3, radiusUnit: 'm' }
+          }, {
+            kind: 'Line',
+            widthUnit: 'm',
+            graphicFill: { kind: 'Icon', image: 'http://geoserver.org/icon.png', size: 3, sizeUnit: 'm' }
+          }, {
+            kind: 'Fill',
+            outlineWidthUnit: 'm',
+            graphicFill: { kind: 'Mark', wellKnownName: 'circle', radius: 3, radiusUnit: 'm' }
+          }]
+        }]
+      });
+      expect(errors).toBeUndefined();
+      expect(sldString).not.toContain('<uom>');
+      expect(sldString!.match(/ uom=/g)).toHaveLength(3);
+    });
     it('can write a SLD 1.1 PolygonSymbolizer', async () => {
       const { output: sldString } = await styleParser.writeStyle(polygon_transparentpolygon);
       expect(sldString).toBeDefined();

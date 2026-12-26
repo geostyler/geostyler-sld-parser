@@ -1816,24 +1816,8 @@ export class SldStyleParser implements StyleParser<string> {
         }
       }
 
-      // Remove empty Symbolizers and check if there is at least 1 symbolizer
-      const symbolizers = this.getSldSymbolizersFromSymbolizers(rule.symbolizers);
-      let symbolizerKeys: string[] = [];
-      if (symbolizers.length > 0) {
-        symbolizerKeys = Object.keys(symbolizers[0]);
-      }
-      symbolizerKeys.forEach((key: string) => {
-        if (symbolizers[0][key].length === 0) {
-          delete symbolizers[0][key];
-        }
-      });
-
-      if (symbolizers.length > 0 && symbolizerKeys.length !== 0) {
-        sldRule[ruleTag] = [
-          ...sldRule[ruleTag],
-          ...symbolizers
-        ];
-      }
+      // A symbolizer without any SLD property is still valid, e.g. <RasterSymbolizer/>
+      sldRule[ruleTag].push(...this.getSldSymbolizersFromSymbolizers(rule.symbolizers));
       return sldRule;
     });
   }
@@ -1997,7 +1981,7 @@ export class SldStyleParser implements StyleParser<string> {
    * an uom-attribute. Do it only for SLD 1.1.0, ignore it otherwise.
    */
   moveUomEntryToAttributes(sldSymbolizer: any, sldSymbolizerProperties: any[]) {
-    const uomValue = sldSymbolizerProperties[sldSymbolizerProperties.length - 1].uom;
+    const uomValue = sldSymbolizerProperties.at(-1)?.uom;
     if (!uomValue) {
       return;
     }
@@ -2090,11 +2074,11 @@ export class SldStyleParser implements StyleParser<string> {
         default:
           break;
       }
-      if (sldSymbolizer && sldSymb) {
+      if (sldSymb) {
         // move the pseudo-property 'uom' to an attribute if required
         this.moveUomEntryToAttributes(sldSymbolizer, sldSymb);
+        sldSymbolizers.push(sldSymbolizer);
       }
-      sldSymbolizers.push(sldSymbolizer);
     });
     return sldSymbolizers;
   }
@@ -2459,6 +2443,7 @@ export class SldStyleParser implements StyleParser<string> {
     }];
 
     this.addSldGeometrySymbolizer(sldIconSymbolizer, iconSymbolizer);
+    this.addUomEntry(sldIconSymbolizer, iconSymbolizer.sizeUnit);
 
     return sldIconSymbolizer;
   }
@@ -2991,6 +2976,30 @@ export class SldStyleParser implements StyleParser<string> {
   }
 
   /**
+   * Get the content of a SLD GraphicStroke or GraphicFill from a geostyler-style PointSymbolizer.
+   * SLD only knows the 'uom' attribute on the enclosing symbolizer, so the pseudo-property 'uom'
+   * inserted by function 'addUomEntry' is removed.
+   *
+   * @param pointSymbolizer The PointSymbolizer used as graphicStroke or graphicFill.
+   * @return The object representation (readable with fast-xml-parser) or undefined if the kind is not supported.
+   */
+  getSldGraphicFromPointSymbolizer(pointSymbolizer: PointSymbolizer): any[] | undefined {
+    let sldGraphic: any[];
+    switch (pointSymbolizer.kind) {
+      case 'Mark':
+        sldGraphic = this.getSldPointSymbolizerFromMarkSymbolizer(pointSymbolizer);
+        break;
+      case 'Icon':
+        sldGraphic = this.getSldPointSymbolizerFromIconSymbolizer(pointSymbolizer);
+        break;
+      case 'Text':
+      default:
+        return undefined;
+    }
+    return sldGraphic.filter(element => !element.uom);
+  }
+
+  /**
    * Get the SLD Object (readable with fast-xml-parser) from a geostyler-style LineSymbolizer.
    *
    * @param lineSymbolizer A geostyler-style LineSymbolizer.
@@ -3064,13 +3073,8 @@ export class SldStyleParser implements StyleParser<string> {
       if (!Array.isArray(sldLineSymbolizer?.[0]?.[Stroke])) {
         sldLineSymbolizer[0] = { [Stroke]: [] };
       }
-      if (lineSymbolizer?.graphicStroke?.kind === 'Mark') {
-        const graphicStroke = this.getSldPointSymbolizerFromMarkSymbolizer(lineSymbolizer.graphicStroke);
-        sldLineSymbolizer[0][Stroke].push({
-          [GraphicStroke]: graphicStroke
-        });
-      } else if (lineSymbolizer?.graphicStroke?.kind === 'Icon') {
-        const graphicStroke = this.getSldPointSymbolizerFromIconSymbolizer(lineSymbolizer.graphicStroke);
+      const graphicStroke = this.getSldGraphicFromPointSymbolizer(lineSymbolizer.graphicStroke);
+      if (graphicStroke) {
         sldLineSymbolizer[0][Stroke].push({
           [GraphicStroke]: graphicStroke
         });
@@ -3081,13 +3085,8 @@ export class SldStyleParser implements StyleParser<string> {
       if (!Array.isArray(sldLineSymbolizer?.[0]?.[Stroke])) {
         sldLineSymbolizer[0] = { [Stroke]: [] };
       }
-      if (lineSymbolizer?.graphicFill?.kind === 'Mark') {
-        const graphicFill = this.getSldPointSymbolizerFromMarkSymbolizer(lineSymbolizer.graphicFill);
-        sldLineSymbolizer[0][Stroke].push({
-          [GraphicFill]: graphicFill
-        });
-      } else if (lineSymbolizer?.graphicFill?.kind === 'Icon') {
-        const graphicFill = this.getSldPointSymbolizerFromIconSymbolizer(lineSymbolizer.graphicFill);
+      const graphicFill = this.getSldGraphicFromPointSymbolizer(lineSymbolizer.graphicFill);
+      if (graphicFill) {
         sldLineSymbolizer[0][Stroke].push({
           [GraphicFill]: graphicFill
         });
@@ -3142,15 +3141,9 @@ export class SldStyleParser implements StyleParser<string> {
     };
     const strokeCssParameters: any[] = [];
     const fillCssParameters: any[] = [];
-    let graphicFill: any;
-
-    if (fillSymbolizer?.graphicFill) {
-      if (fillSymbolizer?.graphicFill.kind === 'Mark') {
-        graphicFill = this.getSldPointSymbolizerFromMarkSymbolizer(fillSymbolizer.graphicFill);
-      } else if (fillSymbolizer?.graphicFill.kind === 'Icon') {
-        graphicFill = this.getSldPointSymbolizerFromIconSymbolizer(fillSymbolizer.graphicFill);
-      }
-    }
+    const graphicFill = fillSymbolizer?.graphicFill
+      ? this.getSldGraphicFromPointSymbolizer(fillSymbolizer.graphicFill)
+      : undefined;
 
     Object.keys(fillSymbolizer)
       .filter((property: any) => property !== 'kind')
