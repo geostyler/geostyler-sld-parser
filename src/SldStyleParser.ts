@@ -2298,9 +2298,7 @@ export class SldStyleParser implements StyleParser<string> {
 
     if (!isNil(markSymbolizer.opacity)) {
       graphic.push({
-        [Opacity]: [{
-          '#text': markSymbolizer.opacity!.toString()
-        }]
+        [Opacity]: geoStylerFunctionOrTextToSld(markSymbolizer.opacity)
       });
     }
 
@@ -2408,9 +2406,7 @@ export class SldStyleParser implements StyleParser<string> {
 
     if (!isNil(iconSymbolizer.opacity)) {
       graphic.push({
-        [Opacity]: [{
-          '#text': iconSymbolizer.opacity,
-        }]
+        [Opacity]: geoStylerFunctionOrTextToSld(iconSymbolizer.opacity)
       });
     }
     if (!isNil(iconSymbolizer.size)) {
@@ -2753,9 +2749,7 @@ export class SldStyleParser implements StyleParser<string> {
       }
       if (textSymbolizer.haloColor) {
         haloFillCssParameter.push({
-          [CssParameter]: [{
-            '#text': textSymbolizer.haloColor,
-          }],
+          [CssParameter]: geoStylerFunctionOrTextToSld(textSymbolizer.haloColor),
           ':@': {
             '@_name': 'fill'
           }
@@ -2780,9 +2774,7 @@ export class SldStyleParser implements StyleParser<string> {
     }
     if (!isNil(textSymbolizer.color) || !isNil(textSymbolizer.opacity)) {
       const fill = [{
-        [CssParameter]: [{
-          '#text': textSymbolizer.color || '#000000',
-        }],
+        [CssParameter]: geoStylerFunctionOrTextToSld(textSymbolizer.color || '#000000'),
         ':@': {
           '@_name': 'fill'
         }
@@ -3256,11 +3248,9 @@ export class SldStyleParser implements StyleParser<string> {
    */
   getSldRasterSymbolizerFromRasterSymbolizer(rasterSymbolizer: RasterSymbolizer): any {
     const sldRasterSymbolizer: any = [];
-    if (rasterSymbolizer.opacity !== undefined) {
+    if (!isNil(rasterSymbolizer.opacity)) {
       sldRasterSymbolizer.push({});
-      sldRasterSymbolizer[0].Opacity = [{
-        '#text': rasterSymbolizer.opacity
-      }];
+      sldRasterSymbolizer[0].Opacity = geoStylerFunctionOrTextToSld(rasterSymbolizer.opacity);
     }
 
     let colorMap: any;

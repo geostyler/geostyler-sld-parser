@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import SldStyleParser from './SldStyleParser';
 import { beforeEach, expect, it, describe } from 'vitest';
 import { XMLParser } from 'fast-xml-parser';
-import { LineSymbolizer, RasterSymbolizer, Style } from 'geostyler-style';
+import { Fproperty, LineSymbolizer, RasterSymbolizer, Style } from 'geostyler-style';
 
 import geometry from '../data/styles/geometry';
 import empty_filter from '../data/styles/empty_filter';
@@ -641,6 +641,41 @@ describe('SldStyleParser with Symbology Encoding implements StyleParser (writing
       // we read it again and compare the json input with the parser output
       const { output: readStyle } = await styleParser.readStyle(sldString!);
       expect(readStyle).toEqual(line_graphicStroke_externalGraphic);
+    });
+    it('can write expressions for opacity and text colors in SLD 1.1', async () => {
+      const property = (name: string): Fproperty => ({
+        name: 'property',
+        args: [name]
+      });
+      const style: Style = {
+        name: 'expressions',
+        rules: [{
+          name: 'all kinds',
+          symbolizers: [{
+            kind: 'Mark',
+            wellKnownName: 'circle',
+            opacity: property('opacity')
+          }, {
+            kind: 'Icon',
+            image: 'http://geoserver.org/icon.png',
+            opacity: property('opacity')
+          }, {
+            kind: 'Text',
+            label: '{{name}}',
+            color: property('color'),
+            haloColor: property('haloColor'),
+            haloWidth: 1
+          }, {
+            kind: 'Raster',
+            opacity: property('opacity')
+          }]
+        }]
+      };
+      const { output: sldString, errors } = await styleParser.writeStyle(style);
+      expect(errors).toBeUndefined();
+      expect(sldString).not.toContain('[object Object]');
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(style);
     });
     it('can write a SLD 1.1 LineSymbolizer with GraphicFill', async () => {
       const { output: sldString } = await styleParser.writeStyle(line_graphicFill);

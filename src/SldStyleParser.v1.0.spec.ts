@@ -57,6 +57,7 @@ import symbolizer_propertyName from '../data/styles/symbolizer_propertyName';
 import zero_values from '../data/styles/zero_values';
 import else_filter from '../data/styles/else_filter';
 import {
+  Fproperty,
   GeoStylerNumberFunction,
   IconSymbolizer,
   LineSymbolizer,
@@ -836,6 +837,41 @@ describe('SldStyleParser implements StyleParser (writing)', () => {
       expect((markRule.symbolizers[0] as MarkSymbolizer).strokeWidth).toEqual(sqrtOfProperty('width'));
       expect((textRule.symbolizers[0] as TextSymbolizer).haloWidth).toEqual(sqrtOfProperty('halo'));
       expect((lineRule.symbolizers[0] as LineSymbolizer).perpendicularOffset).toEqual(sqrtOfProperty('offset'));
+    });
+    it('can write expressions for opacity and text colors', async () => {
+      const property = (name: string): Fproperty => ({
+        name: 'property',
+        args: [name]
+      });
+      const style: Style = {
+        name: 'expressions',
+        rules: [{
+          name: 'all kinds',
+          symbolizers: [{
+            kind: 'Mark',
+            wellKnownName: 'circle',
+            opacity: property('opacity')
+          }, {
+            kind: 'Icon',
+            image: 'http://geoserver.org/icon.png',
+            opacity: property('opacity')
+          }, {
+            kind: 'Text',
+            label: '{{name}}',
+            color: property('color'),
+            haloColor: property('haloColor'),
+            haloWidth: 1
+          }, {
+            kind: 'Raster',
+            opacity: property('opacity')
+          }]
+        }]
+      };
+      const { output: sldString, errors } = await styleParser.writeStyle(style);
+      expect(errors).toBeUndefined();
+      expect(sldString).not.toContain('[object Object]');
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(style);
     });
     it('can write a SLD LineSymbolizer with GraphicStroke', async () => {
       const {
