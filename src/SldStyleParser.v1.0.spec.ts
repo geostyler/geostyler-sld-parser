@@ -1236,6 +1236,45 @@ describe('SldStyleParser implements StyleParser (writing)', () => {
       const { output: readStyle } = await styleParser.readStyle(sldString!);
       expect(readStyle).toEqual(point_styledLabel_literalPlaceholder);
     });
+    it('can write symbolizers without any SLD property', async () => {
+      const style: Style = {
+        name: 'empty symbolizers',
+        rules: [{
+          name: 'fill',
+          symbolizers: [{ kind: 'Fill' }]
+        }, {
+          name: 'raster',
+          symbolizers: [{ kind: 'Raster' }]
+        }]
+      };
+      const { output: sldString, errors } = await styleParser.writeStyle(style);
+      expect(errors).toBeUndefined();
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(style);
+    });
+    it('does not write the units of a GraphicStroke or GraphicFill as an element', async () => {
+      const { output: sldString, errors } = await styleParser.writeStyle({
+        name: 'nested units',
+        rules: [{
+          name: 'line',
+          symbolizers: [{
+            kind: 'Line',
+            widthUnit: 'm',
+            graphicStroke: { kind: 'Mark', wellKnownName: 'circle', radius: 3, radiusUnit: 'm' }
+          }, {
+            kind: 'Line',
+            widthUnit: 'm',
+            graphicFill: { kind: 'Icon', image: 'http://geoserver.org/icon.png', size: 3, sizeUnit: 'm' }
+          }, {
+            kind: 'Fill',
+            outlineWidthUnit: 'm',
+            graphicFill: { kind: 'Mark', wellKnownName: 'circle', radius: 3, radiusUnit: 'm' }
+          }]
+        }]
+      });
+      expect(errors).toBeUndefined();
+      expect(sldString).not.toContain('<uom>');
+    });
     it('can write a SLD with a function label with rounded value', async () => {
       const {
         output: sldString,
