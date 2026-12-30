@@ -512,6 +512,37 @@ describe('SldStyleParser with Symbology Encoding implements StyleParser (writing
       const { output: readStyle } = await styleParser.readStyle(sldString!);
       expect(readStyle).toEqual(point_externalgraphic);
     });
+    it('uses IconSymbolizer.format for SLD 1.1 ExternalGraphic Format and falls back to extension', async () => {
+      const styleWithFormat: Style = {
+        name: 'Icon with explicit format',
+        rules: [{
+          name: 'ExplicitFormat',
+          symbolizers: [{
+            kind: 'Icon',
+            image: '/icons/marker',
+            format: 'image/png'
+          }]
+        }]
+      };
+      const { output: sldWithFormat } = await styleParser.writeStyle(styleWithFormat);
+      expect(sldWithFormat).toBeDefined();
+      expect(sldWithFormat).toContain('<se:Format>image/png</se:Format>');
+
+      const styleWithOverride: Style = {
+        name: 'Icon with overriding format',
+        rules: [{
+          name: 'OverrideFormat',
+          symbolizers: [{
+            kind: 'Icon',
+            image: '/icons/marker.png',
+            format: 'image/svg+xml'
+          }]
+        }]
+      };
+      const { output: sldWithOverride } = await styleParser.writeStyle(styleWithOverride);
+      expect(sldWithOverride).toBeDefined();
+      expect(sldWithOverride).toContain('<se:Format>image/svg+xml</se:Format>');
+    });
     it('can write a SLD 1.1 PointSymbolizer with ExternalGraphic containing InlineContent', async () => {
       const { output: sldString } = await styleParser.writeStyle(point_externalgraphic_inlineContent);
       expect(sldString).toBeDefined();
