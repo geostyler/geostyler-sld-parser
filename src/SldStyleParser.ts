@@ -2400,9 +2400,11 @@ export class SldStyleParser implements StyleParser<string> {
     if (typeof iconSymbolizer.image === 'string' || iconSymbolizer.image instanceof String) {
       const base64Object = getBase64Object(iconSymbolizer.image as string);
       if (base64Object) {
-        graphic.push(this.getSldExternalResourceInlineContent(base64Object));
+        graphic.push(this.getSldExternalResourceInlineContent(base64Object, iconSymbolizer.format));
       } else {
-        graphic.push(this.getSldExternalResourceOnlineResource(iconSymbolizer.image as string));
+        graphic.push(
+          this.getSldExternalResourceOnlineResource(iconSymbolizer.image as string, iconSymbolizer.format)
+        );
       }
     }
 
@@ -2467,10 +2469,18 @@ export class SldStyleParser implements StyleParser<string> {
    * From a Base64ImageObject, create a SLD ExternalGraphic.
    * @return a base64 InlineContent in an ExternalGraphic (readable with fast-xml-parser).
    */
-  getSldExternalResourceInlineContent(image: Base64ImageObject): any {
+  getSldExternalResourceInlineContent(
+    image: Base64ImageObject,
+    format?: IconSymbolizer['format']
+  ): any {
     const ExternalGraphic = this.getTagName('ExternalGraphic');
     const Format = this.getTagName('Format');
     const InlineContent = this.getTagName('InlineContent');
+    const formatValue = !isNil(format)
+      ? geoStylerFunctionOrTextToSld(format)
+      : [{
+        '#text': `image/${image.extension}`,
+      }];
     return {
       [ExternalGraphic]: [{
         [InlineContent]: [{
@@ -2480,9 +2490,7 @@ export class SldStyleParser implements StyleParser<string> {
           '@_encoding': 'base64',
         }
       }, {
-        [Format]: [{
-          '#text': `image/${image.extension}`,
-        }],
+        [Format]: formatValue,
       }]
     };
   }
@@ -2491,7 +2499,10 @@ export class SldStyleParser implements StyleParser<string> {
    * From a URL, create a SLD ExternalGraphic.
    * @return an OnlineResource in an ExternalGraphic (readable with fast-xml-parser).
    */
-  getSldExternalResourceOnlineResource(image: string): any {
+  getSldExternalResourceOnlineResource(
+    image: string,
+    format?: IconSymbolizer['format']
+  ): any {
     const ExternalGraphic = this.getTagName('ExternalGraphic');
     const Format = this.getTagName('Format');
     const OnlineResource = this.getTagName('OnlineResource');
@@ -2506,6 +2517,11 @@ export class SldStyleParser implements StyleParser<string> {
         }
       }, { [Format]: [] }]
     };
+
+    if (!isNil(format)) {
+      graphic[ExternalGraphic][1][Format] = geoStylerFunctionOrTextToSld(format);
+      return graphic;
+    }
 
     const iconExt = image.split('.').pop();
     switch (iconExt) {
