@@ -9,6 +9,7 @@ import geometry from '../data/styles/geometry';
 import point_simplepoint from '../data/styles/point_simplepoint';
 import empty_filter from '../data/styles/empty_filter';
 import line_simpleline from '../data/styles/line_simpleline';
+import single_value_dasharray from '../data/styles/single_value_dasharray';
 import line_perpendicularOffset from '../data/styles/line_perpendicularOffset';
 import line_graphicStroke from '../data/styles/line_graphicStroke';
 import line_graphicStroke_externalGraphic from '../data/styles/line_graphicStroke_externalGraphic';
@@ -164,6 +165,12 @@ describe('SldStyleParser implements StyleParser (reading)', () => {
       const { output: geoStylerStyle } = await styleParser.readStyle(sld);
       expect(geoStylerStyle).toBeDefined();
       expect(geoStylerStyle).toEqual(line_simpleline);
+    });
+    it('can read a stroke-dasharray with a single value', async () => {
+      const sld = fs.readFileSync('./data/slds/1.0/single_value_dasharray.sld', 'utf8');
+      const { output: geoStylerStyle } = await styleParser.readStyle(sld);
+      expect(geoStylerStyle).toBeDefined();
+      expect(geoStylerStyle).toEqual(single_value_dasharray);
     });
     it('can read a SLD with an ElseFilter', async () => {
       const sld = fs.readFileSync('./data/slds/1.0/else_filter.sld', 'utf8');
@@ -728,6 +735,12 @@ describe('SldStyleParser implements StyleParser (writing)', () => {
       // we read it again and compare the json input with the parser output
       const { output: readStyle } = await styleParser.readStyle(sldString!);
       expect(readStyle).toEqual(line_simpleline);
+    });
+    it('can write a dasharray with a single value', async () => {
+      const { output: sldString } = await styleParser.writeStyle(single_value_dasharray);
+      expect(sldString).toBeDefined();
+      const { output: readStyle } = await styleParser.readStyle(sldString!);
+      expect(readStyle).toEqual(single_value_dasharray);
     });
     it('can write a SLD with an ElseFilter', async () => {
       const {
